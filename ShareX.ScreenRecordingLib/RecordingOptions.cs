@@ -60,6 +60,9 @@ public sealed record RecordingOptions
     public int CameraWidthPercent { get; init; } = 20;
     /// <summary>Distance from the recording's corner in physical pixels, clamped to fit.</summary>
     public int CameraMargin { get; init; } = 16;
+    /// <summary>When both are set, the camera tile's top-left corner in recording pixels replaces CameraPosition and CameraMargin.</summary>
+    public int? CameraCustomX { get; init; }
+    public int? CameraCustomY { get; init; }
     public float SystemAudioGain { get; init; } = 1;
     public float MicrophoneGain { get; init; } = 1;
     /// <summary>For MP4, reject a software video encoder rather than silently increasing CPU usage.</summary>

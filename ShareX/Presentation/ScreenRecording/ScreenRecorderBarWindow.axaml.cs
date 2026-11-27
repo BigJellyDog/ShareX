@@ -62,6 +62,9 @@ internal partial class ScreenRecorderBarWindow : Window
     private ScrollingCaptureRegionWindow? _regionWindow;
     private string? _activePanel;
     private bool _closed;
+    private CameraPreviewSession? _cameraSession;
+    private CameraPreviewWindow? _cameraWindow;
+    private DispatcherTimer? _cameraTimer;
 
     public DrawingRectangle RecordingRegion { get; private set; }
     public IntPtr CaptureWindow { get; }
@@ -128,11 +131,13 @@ internal partial class ScreenRecorderBarWindow : Window
             }
             ShowRegion();
             Dispatcher.UIThread.Post(PositionNearRegion, DispatcherPriority.Loaded);
+            ScheduleCameraPreview();
         };
         PositionChanged += (_, _) => Dispatcher.UIThread.Post(ClampToScreen, DispatcherPriority.Loaded);
         Closed += (_, _) =>
         {
             _closed = true;
+            StopCameraPreview();
             _regionWindow?.Close();
             _regionWindow = null;
             _completion.TrySetResult(false);
@@ -166,6 +171,8 @@ internal partial class ScreenRecorderBarWindow : Window
             }
             RecordingRegion = _evenSize ? CaptureHelpers.EvenRectangleSize(rect) : rect;
         }
+        // The recorder needs the camera for itself.
+        StopCameraPreview();
         _completion.TrySetResult(true);
         Close();
     }
@@ -173,6 +180,81 @@ internal partial class ScreenRecorderBarWindow : Window
     public void Cancel()
     {
         if (!_closed) Close();
+    }
+
+    // Settings change in bursts (sliders), so restart the camera only once they settle.
+    private void ScheduleCameraPreview()
+    {
+        if (_closed || !_native) return;
+        _cameraTimer?.Stop();
+        _cameraTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Normal, (_, _) =>
+        {
+            _cameraTimer?.Stop();
+            UpdateCameraPreview();
+        });
+        _cameraTimer.Start();
+    }
+
+    private void StopCameraPreview()
+    {
+        _cameraTimer?.Stop();
+        // Blocks until the camera is released, so the recorder can open it right after.
+        _cameraSession?.Dispose();
+        _cameraSession = null;
+        _cameraWindow?.Close();
+        _cameraWindow = null;
+    }
+
+    private void UpdateCameraPreview()
+    {
+        _cameraSession?.Dispose();
+        _cameraSession = null;
+        if (_closed || !_native || _cameraSource == null || !Capture.ScreenRecordCamera || !Capture.ScreenRecordCameraLivePreview || !_cameraSource.Available)
+        {
+            _cameraWindow?.Close();
+            _cameraWindow = null;
+            return;
+        }
+        try
+        {
+            if (_cameraWindow == null)
+            {
+                _cameraWindow = new CameraPreviewWindow(RecordingRegion, draggable: true);
+                _cameraWindow.Moved += (x, y) =>
+                {
+                    Capture.ScreenRecordCameraCustomPosition = true;
+                    Capture.ScreenRecordCameraCustomX = x;
+                    Capture.ScreenRecordCameraCustomY = y;
+                };
+                _cameraWindow.Show();
+            }
+            RecordingOptions options = new()
+            {
+                OutputPath = _gif ? "camera-preview.gif" : "camera-preview.mp4",
+                Region = RecordingRegion,
+                WindowHandle = CaptureWindow,
+                CaptureCamera = true,
+                CameraDeviceId = string.IsNullOrEmpty(Capture.ScreenRecordCameraDeviceId) ? null : Capture.ScreenRecordCameraDeviceId,
+                CameraResolution = Capture.ScreenRecordCameraResolution,
+                CameraFramesPerSecond = Capture.ScreenRecordCameraFPS,
+                CameraPosition = Capture.ScreenRecordCameraPosition,
+                CameraShape = Capture.ScreenRecordCameraShape,
+                CameraWidthPercent = Capture.ScreenRecordCameraWidthPercent,
+                CameraMargin = Capture.ScreenRecordCameraMargin,
+                CameraCustomX = Capture.ScreenRecordCameraCustomPosition ? Capture.ScreenRecordCameraCustomX : null,
+                CameraCustomY = Capture.ScreenRecordCameraCustomPosition ? Capture.ScreenRecordCameraCustomY : null
+            };
+            CameraPreviewWindow window = _cameraWindow;
+            CameraPreviewSession session = new(options);
+            session.Frame += window.Push;
+            session.Failed += message => Dispatcher.UIThread.Post(() => DebugHelper.WriteLine("Camera preview unavailable: " + message));
+            _cameraSession = session;
+            session.Start();
+        }
+        catch (Exception ex)
+        {
+            DebugHelper.WriteException(ex);
+        }
     }
 
     private void BuildBar()
@@ -295,6 +377,7 @@ internal partial class ScreenRecorderBarWindow : Window
             source.SetEnabled(value && source.Available);
             UpdateSource(source);
             ValidateSources();
+            if (ReferenceEquals(source, _cameraSource)) ScheduleCameraPreview();
         }, () => ShowPanel(label, label, () => BuildSourcePanel(source)));
         source.Toggle = (ToggleButton)((StackPanel)source.Control).Children[0];
         _sources.Add(source);
@@ -366,6 +449,7 @@ internal partial class ScreenRecorderBarWindow : Window
             source.SetSelected(device.Id);
             RefreshSource(source);
             ValidateSources();
+            if (ReferenceEquals(source, _cameraSource)) ScheduleCameraPreview();
         };
         devices.DropDownOpened += (_, _) => Refresh();
         Refresh();
@@ -393,11 +477,11 @@ internal partial class ScreenRecorderBarWindow : Window
         overlay.Children.Add(preview);
         overlay.Children.Add(Row(Strings.TaskSettingsWindow_NativeRecorderCamera_Shape,
             Choice(Enum.GetValues<CameraOverlayShape>(), Capture.ScreenRecordCameraShape,
-                value => { Capture.ScreenRecordCameraShape = value; preview.InvalidateVisual(); },
+                value => { Capture.ScreenRecordCameraShape = value; preview.InvalidateVisual(); ScheduleCameraPreview(); },
                 value => value == CameraOverlayShape.Circle ? Strings.TaskSettingsWindow_NativeRecorderCamera_Circle : Strings.TaskSettingsWindow_NativeRecorderCamera_Rectangle)));
         overlay.Children.Add(Row(Strings.TaskSettingsWindow_Placement,
             Choice(Enum.GetValues<CameraOverlayPosition>(), Capture.ScreenRecordCameraPosition,
-                value => { Capture.ScreenRecordCameraPosition = value; preview.InvalidateVisual(); }, value => value switch
+                value => { Capture.ScreenRecordCameraPosition = value; Capture.ScreenRecordCameraCustomPosition = false; preview.InvalidateVisual(); ScheduleCameraPreview(); }, value => value switch
                 {
                     CameraOverlayPosition.TopLeft => Strings.ApplicationSettingsWindow_TopLeft,
                     CameraOverlayPosition.TopRight => Strings.ApplicationSettingsWindow_TopRight,
@@ -405,20 +489,23 @@ internal partial class ScreenRecorderBarWindow : Window
                     _ => Strings.ApplicationSettingsWindow_BottomRight
                 })));
         overlay.Children.Add(Row(Strings.TaskSettingsWindow_NativeRecorderCamera_Width,
-            Number(Capture.ScreenRecordCameraWidthPercent, 5, 50, 1, value => { Capture.ScreenRecordCameraWidthPercent = (int)value; preview.InvalidateVisual(); })));
+            Number(Capture.ScreenRecordCameraWidthPercent, 5, 50, 1, value => { Capture.ScreenRecordCameraWidthPercent = (int)value; preview.InvalidateVisual(); ScheduleCameraPreview(); })));
         overlay.Children.Add(Row(Strings.TaskSettingsWindow_NativeRecorderCamera_Margin,
-            Number(Capture.ScreenRecordCameraMargin, 0, 1000, 1, value => { Capture.ScreenRecordCameraMargin = (int)value; preview.InvalidateVisual(); })));
+            Number(Capture.ScreenRecordCameraMargin, 0, 1000, 1, value => { Capture.ScreenRecordCameraMargin = (int)value; Capture.ScreenRecordCameraCustomPosition = false; preview.InvalidateVisual(); ScheduleCameraPreview(); })));
+        CheckBox livePreview = new() { Content = "Show live camera preview while recording", IsChecked = Capture.ScreenRecordCameraLivePreview };
+        livePreview.IsCheckedChanged += (_, _) => { Capture.ScreenRecordCameraLivePreview = livePreview.IsChecked == true; ScheduleCameraPreview(); };
+        overlay.Children.Add(livePreview);
         StackPanel capture = new() { Spacing = 10, Margin = new Thickness(0, 10) };
         capture.Children.Add(Row(Strings.TaskSettingsWindow_NativeRecorderCamera_Resolution,
             Choice(Enum.GetValues<CameraCaptureResolution>(), Capture.ScreenRecordCameraResolution,
-                value => { Capture.ScreenRecordCameraResolution = value; preview.InvalidateVisual(); }, value => value switch
+                value => { Capture.ScreenRecordCameraResolution = value; preview.InvalidateVisual(); ScheduleCameraPreview(); }, value => value switch
                 {
                     CameraCaptureResolution.Size640x480 => "640 × 480",
                     CameraCaptureResolution.Size1920x1080 => "1920 × 1080",
                     _ => "1280 × 720"
                 })));
         capture.Children.Add(Row(Strings.TaskSettingsWindow_NativeRecorderCamera_FPS,
-            Number(Capture.ScreenRecordCameraFPS, 1, 60, 1, value => Capture.ScreenRecordCameraFPS = (int)value)));
+            Number(Capture.ScreenRecordCameraFPS, 1, 60, 1, value => { Capture.ScreenRecordCameraFPS = (int)value; ScheduleCameraPreview(); })));
         return Tabs((Strings.ScreenRecorderBar_Overlay, overlay), (Strings.ScreenRecorderBar_Capture, capture));
     }
 

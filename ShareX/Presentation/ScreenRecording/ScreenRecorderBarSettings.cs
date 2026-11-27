@@ -73,6 +73,10 @@ internal sealed class ScreenRecorderBarSettings
         target.ScreenRecordCameraShape = Capture.ScreenRecordCameraShape;
         target.ScreenRecordCameraWidthPercent = Capture.ScreenRecordCameraWidthPercent;
         target.ScreenRecordCameraMargin = Capture.ScreenRecordCameraMargin;
+        target.ScreenRecordCameraLivePreview = Capture.ScreenRecordCameraLivePreview;
+        target.ScreenRecordCameraCustomPosition = Capture.ScreenRecordCameraCustomPosition;
+        target.ScreenRecordCameraCustomX = Capture.ScreenRecordCameraCustomX;
+        target.ScreenRecordCameraCustomY = Capture.ScreenRecordCameraCustomY;
         target.ScreenRecordRequireHardwareEncoder = Capture.ScreenRecordRequireHardwareEncoder;
         target.ScreenRecordVideoBitrate = Capture.ScreenRecordVideoBitrate;
         target.ScreenRecordFPS = Capture.ScreenRecordFPS;

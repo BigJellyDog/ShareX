@@ -31,6 +31,7 @@ using System;
 using System.Drawing;
 using System.IO;
 using System.Threading.Tasks;
+using Avalonia.Threading;
 using MessageBox = ShareX.AvaloniaUI.MessageBox;
 using MessageBoxButtons = ShareX.AvaloniaUI.MessageBoxButtons;
 using MessageBoxIcon = ShareX.AvaloniaUI.MessageBoxIcon;
@@ -505,12 +506,16 @@ namespace ShareX
                     CameraShape = settings.CaptureSettings.ScreenRecordCameraShape,
                     CameraWidthPercent = settings.CaptureSettings.ScreenRecordCameraWidthPercent,
                     CameraMargin = settings.CaptureSettings.ScreenRecordCameraMargin,
+                    CameraCustomX = settings.CaptureSettings.ScreenRecordCameraCustomPosition ? settings.CaptureSettings.ScreenRecordCameraCustomX : null,
+                    CameraCustomY = settings.CaptureSettings.ScreenRecordCameraCustomPosition ? settings.CaptureSettings.ScreenRecordCameraCustomY : null,
                     RequireHardwareEncoder = settings.CaptureSettings.ScreenRecordRequireHardwareEncoder,
                     IncludeCursor = settings.CaptureSettings.ScreenRecordShowCursor,
                     HdrToneMapping = settings.CaptureSettings.ScreenRecordHDRToneMapping,
                     Duration = settings.CaptureSettings.ScreenRecordFixedDuration ? TimeSpan.FromSeconds(settings.CaptureSettings.ScreenRecordDuration) : TimeSpan.Zero
                 };
-                nativeRecorder = CreateNativeRecorder(options);
+                CameraPreviewWindow cameraPreview = options.CaptureCamera && settings.CaptureSettings.ScreenRecordCameraLivePreview
+                    ? Dispatcher.UIThread.Invoke(() => new CameraPreviewWindow(recordForm.RecordingRegion, draggable: false)) : null;
+                nativeRecorder = CreateNativeRecorder(options, cameraPreview);
                 try
                 {
                     recordForm.ChangeState(ScreenRecordState.BeforeStart);
@@ -531,7 +536,7 @@ namespace ShareX
                     if (captureWindow == IntPtr.Zero && options.Region != recordForm.RecordingRegion)
                     {
                         await nativeRecorder.DisposeAsync();
-                        nativeRecorder = CreateNativeRecorder(options with { Region = recordForm.RecordingRegion });
+                        nativeRecorder = CreateNativeRecorder(options with { Region = recordForm.RecordingRegion }, cameraPreview);
                         await nativeRecorder.PrepareAsync();
                     }
                     recordForm.ChangeState(ScreenRecordState.AfterStart);
@@ -543,6 +548,7 @@ namespace ShareX
                             if (progress == 0) highlighter?.Dispose();
                         };
                         await nativeRecorder.StartAsync();
+                        if (cameraPreview != null) Dispatcher.UIThread.Post(() => cameraPreview.Show());
                         if (recordForm.Status == ScreenRecordingStatus.Aborted || recordForm.RestartRequested)
                             nativeRecorder.RequestAbort();
                         else if (recordForm.Status == ScreenRecordingStatus.Stopped)
@@ -562,6 +568,7 @@ namespace ShareX
                 {
                     await nativeRecorder.DisposeAsync();
                     nativeRecorder = null;
+                    if (cameraPreview != null) Dispatcher.UIThread.Post(() => cameraPreview.Close());
                     recordForm.ChangeState(ScreenRecordState.RecordingEnd);
                 }
                 if (recordForm.RestartRequested)
@@ -584,9 +591,10 @@ namespace ShareX
             }
         }
 
-        private static NativeScreenRecorder CreateNativeRecorder(NativeRecordingOptions options)
+        private static NativeScreenRecorder CreateNativeRecorder(NativeRecordingOptions options, CameraPreviewWindow cameraPreview = null)
         {
             NativeScreenRecorder recorder = new(options);
+            if (cameraPreview != null) recorder.CameraPreview += cameraPreview.Push;
             recorder.Diagnostic += message => DebugHelper.WriteLine("Native recorder: " + message);
             recorder.EncodingProgressChanged += progress =>
             {

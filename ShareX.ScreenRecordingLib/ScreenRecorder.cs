@@ -54,6 +54,8 @@ public sealed class ScreenRecorder : IDisposable, IAsyncDisposable
     public CameraCaptureInfo? Camera { get; private set; }
     /// <summary>Nonfatal camera errors; screen and audio recording continue.</summary>
     public event Action<string>? Diagnostic;
+    /// <summary>Raised on the recording thread, about 15 times a second, with the current camera tile. Subscribe before StartAsync.</summary>
+    public event Action<CameraPreviewFrame>? CameraPreview;
     /// <summary>GIF encoding progress after capture has stopped, from 0 to 100.</summary>
     public event Action<int>? EncodingProgressChanged;
     public bool IsRecording => Volatile.Read(ref recording) != 0;
@@ -206,7 +208,7 @@ public sealed class ScreenRecorder : IDisposable, IAsyncDisposable
             long nextFrame = 0, written = 0, dropped = 0, audioFrame = 0;
             bool discontinuity = false;
             bool cameraDisabled = false;
-            long nextCameraFrame = 0, lastCameraFrame = 0;
+            long nextCameraFrame = 0, lastCameraFrame = 0, nextPreviewFrame = 0;
             short[] audioBlock = new short[480 * 2]; // 10 ms, 48 kHz stereo
             using FrameTimer timer = new();
             WaitHandle[] waits = [stop, changed, timer];
@@ -286,6 +288,20 @@ public sealed class ScreenRecorder : IDisposable, IAsyncDisposable
                                     {
                                         cameraOverlay!.Update(cameraFrame);
                                         lastCameraFrame = elapsed;
+                                        // Throttled to about 15 fps; the preview is optional and must never stop the recording.
+                                        if (CameraPreview is { } previewHandler && elapsed >= nextPreviewFrame)
+                                        {
+                                            nextPreviewFrame = elapsed + TimeSpan.TicksPerSecond / 15;
+                                            try
+                                            {
+                                                if (cameraOverlay.ReadPreview() is { } previewFrame) previewHandler(previewFrame);
+                                            }
+                                            catch (Exception previewError)
+                                            {
+                                                CameraPreview = null;
+                                                ReportDiagnostic($"Camera preview disabled; recording continues. {previewError}");
+                                            }
+                                        }
                                     }
                                     // Align to media-clock slots so a late update does not keep
                                     // pushing the camera deadline onto the following screen frame.

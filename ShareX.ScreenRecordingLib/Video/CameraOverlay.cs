@@ -45,7 +45,7 @@ internal sealed unsafe class CameraOverlay : IDisposable
     private ID3D11VideoProcessor processor = null!;
     private ID3D11VideoProcessorOutputView output = null!;
     private CameraCircleShader? circleShader;
-    private ID3D11Texture2D? upload;
+    private ID3D11Texture2D? upload, previewStaging;
     private byte[]? uploadBytes;
     private IMFSample? retainedSample;
     private uint frameNumber;
@@ -129,6 +129,11 @@ internal sealed unsafe class CameraOverlay : IDisposable
         }
         int x = options.CameraPosition is CameraOverlayPosition.TopRight or CameraOverlayPosition.BottomRight ? width - margin - tileWidth : margin;
         int y = options.CameraPosition is CameraOverlayPosition.BottomLeft or CameraOverlayPosition.BottomRight ? height - margin - tileHeight : margin;
+        if (options.CameraCustomX is int customX && options.CameraCustomY is int customY)
+        {
+            x = Math.Clamp(customX, 0, Math.Max(0, width - tileWidth));
+            y = Math.Clamp(customY, 0, Math.Max(0, height - tileHeight));
+        }
         return new(x, y, tileWidth, tileHeight);
     }
 
@@ -226,6 +231,34 @@ internal sealed unsafe class CameraOverlay : IDisposable
                     .CopyTo(uploadBytes.AsSpan((info.Height + row) * rowBytes, rowBytes));
     }
 
+    /// <summary>Reads the current camera tile back to the CPU as tightly packed BGRA for an on-screen preview.</summary>
+    public CameraPreviewFrame? ReadPreview()
+    {
+        if (!HasFrame) return null;
+        previewStaging ??= graphics.Device.CreateTexture2D(new Texture2DDescription
+        {
+            Width = (uint)Bounds.Width,
+            Height = (uint)Bounds.Height,
+            MipLevels = 1,
+            ArraySize = 1,
+            Format = Format.B8G8R8A8_UNorm,
+            SampleDescription = new(1, 0),
+            Usage = ResourceUsage.Staging,
+            CPUAccessFlags = CpuAccessFlags.Read
+        });
+        graphics.Context.CopyResource(previewStaging, Texture);
+        graphics.Context.Map(previewStaging, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None, out MappedSubresource mapped).CheckError();
+        byte[] pixels = new byte[Bounds.Width * Bounds.Height * 4];
+        try
+        {
+            int row = Bounds.Width * 4;
+            for (int y = 0; y < Bounds.Height; y++)
+                new ReadOnlySpan<byte>((byte*)mapped.DataPointer + (long)y * mapped.RowPitch, row).CopyTo(pixels.AsSpan(y * row, row));
+        }
+        finally { graphics.Context.Unmap(previewStaging, 0); }
+        return new(Bounds.Width, Bounds.Height, pixels, Bounds.X, Bounds.Y, circleShader != null);
+    }
+
     public void Disable()
     {
         HasFrame = false;
@@ -235,7 +268,7 @@ internal sealed unsafe class CameraOverlay : IDisposable
     public void Dispose()
     {
         retainedSample?.Dispose(); retainedSample = null;
-        circleShader?.Dispose(); output?.Dispose(); Texture?.Dispose(); upload?.Dispose(); processor?.Dispose();
+        circleShader?.Dispose(); output?.Dispose(); Texture?.Dispose(); upload?.Dispose(); previewStaging?.Dispose(); processor?.Dispose();
         enumerator?.Dispose(); videoContext?.Dispose(); videoDevice?.Dispose();
     }
 }

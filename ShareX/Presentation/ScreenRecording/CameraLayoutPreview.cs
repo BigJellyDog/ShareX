@@ -83,8 +83,11 @@ internal sealed class CameraLayoutPreview(TaskSettingsCapture settings, Func<Dra
         double width = widthPixels * scale, height = heightPixels * scale, margin = marginPixels * scale;
         bool left = settings.ScreenRecordCameraPosition is CameraOverlayPosition.TopLeft or CameraOverlayPosition.BottomLeft;
         bool top = settings.ScreenRecordCameraPosition is CameraOverlayPosition.TopLeft or CameraOverlayPosition.TopRight;
-        Rect camera = new(left ? screen.Left + margin : screen.Right - margin - width,
-            top ? screen.Top + margin : screen.Bottom - margin - height, width, height);
+        Rect camera = settings.ScreenRecordCameraCustomPosition
+            ? new(screen.Left + Math.Clamp(settings.ScreenRecordCameraCustomX, 0, Math.Max(0, target.Width - widthPixels)) * scale,
+                screen.Top + Math.Clamp(settings.ScreenRecordCameraCustomY, 0, Math.Max(0, target.Height - heightPixels)) * scale, width, height)
+            : new(left ? screen.Left + margin : screen.Right - margin - width,
+                top ? screen.Top + margin : screen.Bottom - margin - height, width, height);
         if (settings.ScreenRecordCameraShape == CameraOverlayShape.Circle) context.DrawEllipse(accent, outline, camera);
         else context.DrawRectangle(accent, outline, camera, 2, 2);
     }

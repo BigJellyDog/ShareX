@@ -421,6 +421,10 @@ namespace ShareX
         public ShareX.ScreenRecordingLib.CameraOverlayShape ScreenRecordCameraShape = ShareX.ScreenRecordingLib.CameraOverlayShape.Rectangle;
         public int ScreenRecordCameraWidthPercent = 20;
         public int ScreenRecordCameraMargin = 20;
+        public bool ScreenRecordCameraLivePreview = true;
+        public bool ScreenRecordCameraCustomPosition = false;
+        public int ScreenRecordCameraCustomX = 0;
+        public int ScreenRecordCameraCustomY = 0;
         public bool ScreenRecordRequireHardwareEncoder = true;
         public int ScreenRecordVideoBitrate = 10000; // kbps
         public bool ScreenRecordHDRToneMapping = false;
