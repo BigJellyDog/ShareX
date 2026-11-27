@@ -430,6 +430,9 @@
   <data name="ApplicationSettingsWindow_Description" xml:space="preserve">
     <value>شرح</value>
   </data>
+  <data name="ApplicationSettingsWindow_DescriptionCantBeEmpty" xml:space="preserve">
+    <value>شرح نمی تواند خالی باشد</value>
+  </data>
   <data name="ApplicationSettingsWindow_DevMode" xml:space="preserve">
     <value>حالت توسعه‌دهنده</value>
   </data>
@@ -507,6 +510,9 @@
   </data>
   <data name="ApplicationSettingsWindow_Format" xml:space="preserve">
     <value>فرمت</value>
+  </data>
+  <data name="ApplicationSettingsWindow_FormatCantBeEmpty" xml:space="preserve">
+    <value>فرمت نمی تواند خالی باشد</value>
   </data>
   <data name="ApplicationSettingsWindow_General" xml:space="preserve">
     <value>عمومی</value>
@@ -2447,6 +2453,9 @@ Do you want to abort the active ضبط صفحه?</value>
   <data name="TaskSettingsWindow_AutoShortenURLLength" xml:space="preserve">
     <value>طول کوتاه‌سازی خودکار URL</value>
   </data>
+  <data name="TaskSettingsWindow_AutoSizeWindow" xml:space="preserve">
+    <value>تنظیم اندازه پنجره متناسب با تصویر</value>
+  </data>
   <data name="TaskSettingsWindow_AutomaticJPEG" xml:space="preserve">
     <value>JPEG خودکار</value>
   </data>
@@ -2522,6 +2531,9 @@ Do you want to abort the active ضبط صفحه?</value>
   <data name="TaskSettingsWindow_CloseOCRWindowAfterOpeningServiceLink" xml:space="preserve">
     <value>بستن پنجره OCR پس از باز کردن پیوند سرویس</value>
   </data>
+  <data name="TaskSettingsWindow_CompactImageEditorToolbar" xml:space="preserve">
+    <value>نوار ابزار فشرده ویرایشگر عکس</value>
+  </data>
   <data name="TaskSettingsWindow_CompactRegionCaptureToolbar" xml:space="preserve">
     <value>نوار ابزار فشرده ثبت ناحیه</value>
   </data>
@@ -2593,6 +2605,9 @@ Do you want to abort the active ضبط صفحه?</value>
   </data>
   <data name="TaskSettingsWindow_Extensions" xml:space="preserve">
     <value>پسوندها:</value>
+  </data>
+  <data name="TaskSettingsWindow_FFmpegRecorderOnly" xml:space="preserve">
+    <value>فقط ضبط‌کنندهٔ FFmpeg از این استفاده می‌کند. برای تغییر آن، ضبط‌کنندهٔ داخلی صفحه را خاموش کنید.</value>
   </data>
   <data name="TaskSettingsWindow_FTPAccount" xml:space="preserve">
     <value>حساب FTP:</value>
@@ -3007,9 +3022,6 @@ Do you want to abort the active ضبط صفحه?</value>
   </data>
   <data name="TaskSettingsWindow_RegionCaptureDisableAnnotation" xml:space="preserve">
     <value>غیرفعال کردن حاشیه‌نویسی ثبت ناحیه</value>
-  </data>
-  <data name="TaskSettingsWindow_AutoSizeWindow" xml:space="preserve">
-    <value>تنظیم اندازه پنجره متناسب با تصویر</value>
   </data>
   <data name="TaskSettingsWindow_RememberWindowState" xml:space="preserve">
     <value>به خاطر سپردن وضعیت پنجره</value>
