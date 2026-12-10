@@ -60,9 +60,9 @@ public static class SelectionResizeNode
     {
         Border node = new()
         {
-            Width = 15,
-            Height = 15,
-            CornerRadius = new CornerRadius(10),
+            Width = 8,
+            Height = 8,
+            CornerRadius = new CornerRadius(4),
             Background = Brushes.White,
             Tag = tag,
             Cursor = cursor,
@@ -73,7 +73,7 @@ public static class SelectionResizeNode
             {
                 OffsetX = 0,
                 OffsetY = 0,
-                Blur = 8,
+                Blur = 4,
                 Spread = 0,
                 Color = Color.FromArgb(100, 0, 0, 0)
             })
